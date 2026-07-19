@@ -448,6 +448,102 @@ if submitted:
             st.markdown('<div class="report-container">', unsafe_allow_html=True)
             st.markdown(payload.get("report", ""), unsafe_allow_html=True)
             st.markdown('</div>', unsafe_allow_html=True)
+            
+            # Citations section
+            citations = payload.get("citations", [])
+            if citations:
+                st.markdown("<br>", unsafe_allow_html=True)
+                st.markdown("""
+                <style>
+                    .citation-card {
+                        background-color: #f8f9fa;
+                        border-left: 4px solid #5BBAD5;
+                        padding: 12px;
+                        margin: 8px 0;
+                        border-radius: 4px;
+                    }
+                    .citation-id {
+                        color: #2F6F8F;
+                        font-weight: 700;
+                        font-size: 0.9rem;
+                    }
+                    .citation-source {
+                        color: #1B3F5C;
+                        font-weight: 600;
+                        word-break: break-word;
+                    }
+                    .citation-url {
+                        color: #5BBAD5;
+                        font-size: 0.85rem;
+                        word-break: break-all;
+                    }
+                    .citation-snippet {
+                        color: #555;
+                        font-size: 0.85rem;
+                        font-style: italic;
+                        margin-top: 6px;
+                        padding-top: 6px;
+                        border-top: 1px solid #e0e0e0;
+                    }
+                </style>
+                """, unsafe_allow_html=True)
+                
+                st.markdown('<div class="card-title">📚 Sources & References</div>', unsafe_allow_html=True)
+                
+                # Separate web and document citations
+                web_citations = [c for c in citations if c.get('type') == 'web']
+                doc_citations = [c for c in citations if c.get('type') == 'document']
+                
+                # Display web citations
+                if web_citations:
+                    st.markdown("**🌐 Web Sources:**")
+                    for citation in web_citations:
+                        source = citation.get('source', 'Unknown Source')
+                        url = citation.get('url', '')
+                        snippet = citation.get('snippet', '')
+                        cid = citation.get('id', 'unknown').upper()
+                        
+                        # Clean source text
+                        if "<" in source or "object at 0x" in source:
+                            source = "Web Article"
+                        
+                        citation_html = f'<div class="citation-card">'
+                        citation_html += f'<span class="citation-id">[{cid}]</span> '
+                        
+                        if url:
+                            citation_html += f'<span class="citation-source"><a href="{url}" target="_blank">{source}</a></span>'
+                        else:
+                            citation_html += f'<span class="citation-source">{source}</span>'
+                        
+                        if url:
+                            citation_html += f'<br><span class="citation-url">{url}</span>'
+                        
+                        if snippet:
+                            citation_html += f'<div class="citation-snippet">"{snippet}..."</div>'
+                        
+                        citation_html += '</div>'
+                        st.markdown(citation_html, unsafe_allow_html=True)
+                
+                # Display document citations
+                if doc_citations:
+                    if web_citations:
+                        st.markdown("")
+                    st.markdown("**📄 Document Sources:**")
+                    for citation in doc_citations:
+                        source = citation.get('source', 'Uploaded Document')
+                        snippet = citation.get('snippet', '')
+                        cid = citation.get('id', 'unknown').upper()
+                        
+                        citation_html = f'<div class="citation-card">'
+                        citation_html += f'<span class="citation-id">[{cid}]</span> '
+                        citation_html += f'<span class="citation-source">{source}</span>'
+                        
+                        if snippet:
+                            citation_html += f'<div class="citation-snippet">"{snippet}..."</div>'
+                        
+                        citation_html += '</div>'
+                        st.markdown(citation_html, unsafe_allow_html=True)
+        
         
         except requests.exceptions.Timeout:
             st.error("⏱️ Request timed out. Please try again with a lower depth level.")
