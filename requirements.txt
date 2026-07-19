@@ -1,0 +1,73 @@
+# =============================================================================
+# Free Research Agent — Complete Dependencies (Your Setup)
+# =============================================================================
+# You have:
+#   - OpenRouter (basic subscription) for LLM models
+#   - Tavily (free API key) for web search
+#   - LangSmith (free tier) for tracking
+#   - HuggingFace free models for RAG embeddings (when docs uploaded)
+# =============================================================================
+
+# --- Web Framework ---
+fastapi>=0.111.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+
+# --- UI ---
+streamlit>=1.36.0
+
+# --- LangChain & Orchestration ---
+langchain>=0.2.0
+langchain-community>=0.2.0
+langchain-openai>=0.1.0      # For OpenRouter (OpenAI-compatible API)
+langchain-huggingface>=0.0.3  # For HuggingFace embeddings in RAG
+langgraph>=0.1.0
+
+# --- MCP (Model Context Protocol) ---
+mcp>=1.0.0
+
+# --- OpenRouter (via OpenAI-compatible client) ---
+openai>=1.35.0
+
+# --- LangSmith (tracking) ---
+langsmith>=0.1.0
+
+# --- Tavily (web search) ---
+tavily-python>=0.3.0
+
+# --- HuggingFace (for RAG embeddings - FREE local models) ---
+transformers>=4.41.0
+accelerate>=0.30.0
+sentence-transformers>=3.0.0
+huggingface-hub>=0.23.0
+
+# --- Web Search & Scraping ---
+duckduckgo-search>=6.0.0     # Fallback (no key needed)
+beautifulsoup4>=4.12.0
+requests>=2.32.0
+
+# --- Vector Store ---
+faiss-cpu>=1.8.0
+
+# --- Document Processing ---
+pypdf>=4.2.0
+python-docx>=1.1.0
+unstructured>=0.14.0
+markdown>=3.6
+
+# --- Data Processing ---
+pandas>=2.2.0
+numpy>=1.26.0
+
+# --- Configuration ---
+python-dotenv>=1.0.0
+pydantic>=2.7.0
+pydantic-settings>=2.2.0
+
+# --- Logging ---
+structlog>=24.1.0
+
+# --- Utilities ---
+tenacity>=8.3.0
+aiofiles>=23.2.0
+httpx>=0.27.0
