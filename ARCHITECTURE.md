@@ -407,14 +407,20 @@ INPUT: query="Indian population"
 │ LLM: gpt-4o                    │
 │ Temp: 0.4                      │
 │                                 │
+│ Process:                        │
+│ 1. Generate formatted report   │
+│ 2. Append citations section    │
+│                                 │
 │ Output Format:                 │
 │ ## Summary                     │
 │ ## Key Findings               │
-│ ## Sources                    │
+│ ## Sources & Citations        │
+│ - [WEB_1]: Title + URL        │
+│ - [DOC_1]: Document + snippet │
 │                                 │
 │ Output:                         │
-│ state["report"] = formatted    │
-│  research report               │
+│ state["report"] = full report │
+│  with citations appended       │
 └─────────────────────────────────┘
 
     ↓
@@ -486,6 +492,7 @@ class AgentState(TypedDict):
     depth: str              # Research depth level
     search_k: int           # Number of web results
     doc_k: int              # Number of doc results
+    citations: list         # Source citations [web_1, doc_1, etc.]
 ```
 
 ---
@@ -556,23 +563,26 @@ def researcher(state: AgentState):
     Process: 
       1. Tavily web search (search_k results)
       2. RAG similarity search if docs (doc_k results)
-    Output: search_results, doc_results
+      3. Build citations from sources (web_1, doc_1, etc.)
+    Output: search_results, doc_results, citations
     """
 
 def analyst(state: AgentState):
     """
-    Input: search_results, doc_results, plan
-    Process: Analyze findings, extract key points
-    Output: analysis with citations
+    Input: search_results, doc_results, plan, citations
+    Process: Analyze findings, extract key points with citation refs
+    Output: analysis with [web_1], [doc_1] style references
     Model: claude-3-haiku
     Temp: 0.2
     """
 
 def writer(state: AgentState):
     """
-    Input: analysis
-    Process: Structure into report format
-    Output: formatted report
+    Input: analysis, citations
+    Process: 
+      1. Structure analysis into report format
+      2. Append full citations section
+    Output: formatted report with "Sources & Citations" section
     Model: gpt-4o
     Temp: 0.4
     """
@@ -901,6 +911,78 @@ Total                       ~60s    100%
   □ Enable authentication
   □ Set CORS appropriately
   □ Enable SSL/TLS
+```
+
+---
+
+## Citations & Source Tracking
+
+### Citation System
+
+The Research Agent automatically tracks and includes citations for all sources:
+
+**Citation Structure:**
+```python
+Citation = {
+    "id": "web_1",                    # Unique identifier
+    "source": "Title from Tavily",    # Source name
+    "url": "https://...",             # URL (web only)
+    "snippet": "First 200 chars...",  # Preview text
+    "type": "web" | "document"        # Source type
+}
+```
+
+**Citation Flow:**
+
+```
+1. Researcher Agent
+   ├─ Collect web search results (Tavily)
+   ├─ Collect document results (FAISS/RAG)
+   └─ Build citations list [web_1, web_2, doc_1, ...]
+
+2. Analyst Agent
+   ├─ Receives citations reference
+   ├─ Includes [web_1], [doc_1] refs in analysis
+   └─ LLM instructed to use citation format
+
+3. Writer Agent
+   ├─ Takes analysis with citations
+   ├─ Generates main report
+   └─ Appends full "Sources & Citations" section
+
+4. Frontend Display
+   ├─ Shows report with citation references
+   ├─ Lists all sources with URLs & snippets
+   └─ Renders clickable links for web sources
+
+5. Export
+   ├─ Markdown: [WEB_1] as links
+   ├─ JSON: Full citation objects included
+   ├─ HTML: Styled citation section
+   └─ TXT/CSV: Plain text citations
+```
+
+**Output Examples:**
+
+Markdown Export:
+```markdown
+## Sources & Citations
+
+- **[WEB_1]**: [Title](https://example.com)
+  *Snippet of content...*
+
+- **[DOC_1]**: Uploaded Document
+  *Snippet from document...*
+```
+
+HTML Export:
+```html
+<h2>Sources & Citations</h2>
+<ul>
+  <li><strong>[WEB_1]</strong>: 
+    <a href="https://...">Title</a></li>
+  <li><strong>[DOC_1]</strong>: Uploaded Document</li>
+</ul>
 ```
 
 ---

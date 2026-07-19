@@ -114,6 +114,7 @@ def research(
         "depth": depth,
         "search_k": config["search_k"],
         "doc_k": config["doc_k"],
+        "citations": [],
     }
 
     try:
@@ -129,15 +130,41 @@ def research(
     
     logger.log_validation("response_quality", is_valid_response, f"Quality score: {quality_score:.2f}")
     
+    # Sanitize citations for JSON serialization
+    citations = result.get("citations", [])
+    safe_citations = []
+    for citation in citations:
+        try:
+            url = str(citation.get("url", "")).strip() if citation.get("type") == "web" else None
+            # Validate URL - should start with http:// or https://
+            if url and not (url.startswith("http://") or url.startswith("https://")):
+                url = ""
+            
+            source = str(citation.get("source", "")).strip()
+            # Clean source if it contains method representation
+            if "<" in source or "method" in source:
+                source = "Article" if citation.get("type") == "web" else "Document"
+            
+            safe_citations.append({
+                "id": str(citation.get("id", "")),
+                "source": source or ("Article" if citation.get("type") == "web" else "Document"),
+                "url": url if url else "",
+                "snippet": str(citation.get("snippet", ""))[:200],
+                "type": str(citation.get("type", ""))
+            })
+        except Exception as e:
+            logger.log_error("citation_sanitize", e, {})
+            continue
     
     response_data = {
         "report": report,
-        "score": result.get("score", 0.0),
+        "score": float(result.get("score", 0.0)),
         "depth": depth,
         "from_cache": False,
-        "quality_score": quality_score,
+        "quality_score": float(quality_score),
         "cache_stats": cache.get_cache_stats(),
         "cost_estimate": cost_estimator.format_cost_estimate(),
+        "citations": safe_citations,
     }
     
     # Cache the result

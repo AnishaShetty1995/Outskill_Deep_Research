@@ -24,6 +24,7 @@ class AgentState(TypedDict):
     depth: str
     search_k: int
     doc_k: int
+    citations: list  # Track sources for citations
 
 
 def planner(state: AgentState):
@@ -125,7 +126,78 @@ def researcher(state: AgentState):
     duration = time.time() - start_time
     logger.log_agent_end("researcher", {"web_results": len(web_results), "doc_results": len(doc_results)}, duration)
 
-    return {**state, "search_results": web_results, "doc_results": doc_results}
+    # Build citations from search results - ensure JSON serializable
+    citations = []
+    
+    try:
+        # Add web search citations
+        for idx, result in enumerate(web_results, 1):
+            try:
+                # Results should be clean dicts from TavilySearch._clean_result()
+                title = result.get("title", "Untitled") if isinstance(result, dict) else "Untitled"
+                url = result.get("url", "") if isinstance(result, dict) else ""
+                content = result.get("content", "") if isinstance(result, dict) else ""
+                
+                # Final validation - ensure no method representations
+                title = str(title).strip() if title and "<method" not in str(title) else "Article"
+                url = str(url).strip() if url else ""
+                snippet = str(content).strip()[:200] if content else ""
+                
+                citation = {
+                    "id": f"web_{idx}",
+                    "source": title,
+                    "url": url,
+                    "snippet": snippet,
+                    "type": "web"
+                }
+                citations.append(citation)
+            except Exception as e:
+                logger.log_error("citation_build_web", e, {"idx": idx})
+                citations.append({
+                    "id": f"web_{idx}",
+                    "source": "Article",
+                    "url": "",
+                    "snippet": "",
+                    "type": "web"
+                })
+                continue
+        
+        # Add document citations
+        for idx, result in enumerate(doc_results, 1):
+            try:
+                # Handle both Document objects and dicts
+                if hasattr(result, 'metadata') and hasattr(result, 'page_content'):
+                    # LangChain Document
+                    source = result.metadata.get("source", "Uploaded Document") if hasattr(result.metadata, 'get') else "Uploaded Document"
+                    snippet = str(result.page_content)[:200]
+                else:
+                    # Dict format
+                    source = result.get("metadata", {}).get("source", "Uploaded Document") if isinstance(result, dict) else "Uploaded Document"
+                    snippet = str(result.get("page_content", ""))[:200] if isinstance(result, dict) else ""
+                
+                source = str(source).strip() if source else "Uploaded Document"
+                snippet = str(snippet).strip() if snippet else ""
+                
+                citation = {
+                    "id": f"doc_{idx}",
+                    "source": source,
+                    "snippet": snippet,
+                    "type": "document"
+                }
+                citations.append(citation)
+            except Exception as e:
+                logger.log_error("citation_build_doc", e, {"idx": idx})
+                citations.append({
+                    "id": f"doc_{idx}",
+                    "source": "Uploaded Document",
+                    "snippet": "",
+                    "type": "document"
+                })
+                continue
+    except Exception as e:
+        logger.log_error("citations_build", e, {"web_count": len(web_results), "doc_count": len(doc_results)})
+
+    return {**state, "search_results": web_results, "doc_results": doc_results, "citations": citations}
 
 
 def analyst(state: AgentState):
@@ -155,9 +227,16 @@ def analyst(state: AgentState):
     web = str(state["search_results"])[:4000]
     docs = str(state["doc_results"])[:4000]
     context = f"WEB: {web}\n\nDOCS: {docs}"
+    
+    # Build citations reference for analyst
+    citations_ref = "\n".join([
+        f"[{c['id']}] {c['source']}" 
+        for c in state.get("citations", [])
+    ])
+    
     prompt = [
-        SystemMessage(content="Analyze the search results and user documents. Extract key findings with citations."),
-        HumanMessage(content=f"Plan: {state['plan']}\n\n{context}"),
+        SystemMessage(content="Analyze the search results and user documents. Extract key findings with citations using [web_1], [doc_1] format."),
+        HumanMessage(content=f"Plan: {state['plan']}\n\nAvailable Sources:\n{citations_ref}\n\n{context}"),
     ]
     
     analysis_response = llm.invoke(prompt).content
@@ -205,16 +284,38 @@ def writer(state: AgentState):
     logger.log_cache_miss("writer", writer_cache_key)
     
     llm = get_llm(config.writer_model, 0.4)
+    
+    # Build citations section
+    citations = state.get("citations", [])
+    citations_section = "\n".join([
+        f"- [{c['id']}] {c['source']}"
+        for c in citations
+    ]) if citations else "No sources available"
+    
     prompt = [
-        SystemMessage(content="Write a structured research report with Summary, Key Findings, and Sources."),
-        HumanMessage(content=f"Analysis: {state['analysis']}"),
+        SystemMessage(content="Write a structured research report with Summary, Key Findings, and Sources. Include citation references [web_1], [doc_1] etc."),
+        HumanMessage(content=f"Analysis: {state['analysis']}\n\nSources:\n{citations_section}"),
     ]
     
     report_response = llm.invoke(prompt).content
     
+    # Append full citations section to report
+    citations_full = "\n\n## Sources & Citations\n"
+    for citation in citations:
+        if citation['type'] == 'web':
+            citations_full += f"- **{citation['id'].upper()}**: [{citation['source']}]({citation['url']})\n"
+            if citation.get('snippet'):
+                citations_full += f"  *{citation['snippet']}*\n\n"
+        else:
+            citations_full += f"- **{citation['id'].upper()}**: {citation['source']}\n"
+            if citation.get('snippet'):
+                citations_full += f"  *{citation['snippet']}*\n\n"
+    
+    report_with_citations = report_response + citations_full
+    
     # Estimate costs
     tokens_in = cost_estimator.estimate_tokens(state['analysis'])
-    tokens_out = cost_estimator.estimate_tokens(report_response)
+    tokens_out = cost_estimator.estimate_tokens(report_with_citations)
     cost = cost_estimator.estimate_call_cost(
         config.writer_model,
         tokens_in,
@@ -223,12 +324,12 @@ def writer(state: AgentState):
     logger.log_api_call(config.writer_model, tokens_in, tokens_out, cost)
     
     # Cache the result
-    cache.set("writer", writer_cache_key, report_response)
+    cache.set("writer", writer_cache_key, report_with_citations)
     
     duration = time.time() - start_time
-    logger.log_agent_end("writer", {"report": report_response[:100]}, duration)
+    logger.log_agent_end("writer", {"report": report_with_citations[:100]}, duration)
     
-    return {**state, "report": report_response}
+    return {**state, "report": report_with_citations}
 
 
 def judge(state: AgentState):
